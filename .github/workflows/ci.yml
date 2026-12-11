@@ -1,0 +1,62 @@
+name: CI
+
+on:
+  push:
+    branches: [ "**" ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Restore
+        run: dotnet restore
+
+      - name: Build
+        run: dotnet build --no-restore -c Release -warnaserror
+
+      - name: Test with coverage
+        run: >
+          dotnet test --no-build -c Release
+          --collect:"XPlat Code Coverage"
+          --results-directory TestResults
+          --logger "trx;LogFileName=tests.trx"
+
+      - name: Check coverage = 100% (lines and branches)
+        run: |
+          python3 - <<'EOF'
+          import glob, sys, xml.etree.ElementTree as ET
+          path = glob.glob('TestResults/**/coverage.cobertura.xml', recursive=True)[0]
+          root = ET.parse(path).getroot()
+          line, branch = float(root.get('line-rate')), float(root.get('branch-rate'))
+          print(f'Line coverage: {line:.1%}, branch coverage: {branch:.1%}')
+          if line < 1.0 or branch < 1.0:
+              sys.exit('Coverage is below 100%')
+          EOF
+
+      - name: Coverage report
+        if: always()
+        run: |
+          dotnet tool install -g dotnet-reportgenerator-globaltool
+          reportgenerator -reports:"TestResults/**/coverage.cobertura.xml" -targetdir:coverage-report -reporttypes:"Html;MarkdownSummaryGithub"
+          cat coverage-report/SummaryGithub.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload coverage report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-report
+          path: coverage-report
+
+      - name: Benchmark (200 000 orders)
+        run: dotnet run --project src/OrderCalc.App -c Release --no-build -- --bench 200000 | tee -a "$GITHUB_STEP_SUMMARY"

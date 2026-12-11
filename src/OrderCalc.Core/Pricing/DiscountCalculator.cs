@@ -5,8 +5,8 @@ namespace OrderCalc.Core.Pricing;
 /// <summary>Правила скидок: уровень клиента, промокод и крупный заказ.</summary>
 public sealed class DiscountCalculator
 {
-    public const decimal LargeOrderThreshold = 10_000m;
-    public const decimal MaxDiscount = 0.15m;
+    public static readonly decimal LargeOrderThreshold = 10_000m;
+    public static readonly decimal MaxDiscount = 0.15m;
 
     /// <summary>Возвращает долю скидки (0.00 … 0.15).</summary>
     public decimal GetDiscountRate(CustomerLevel level, decimal subtotal, string? promoCode)
